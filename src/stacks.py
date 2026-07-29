@@ -16,7 +16,7 @@ def deploy_stack(project_name: str, compose_yaml: str) -> str:
     try:
         with os.fdopen(fd, "w") as f:
             f.write(compose_yaml)
-        return run_compose("-p", project_name, "-f", path, "up", "-d")
+        return run_compose("-p", project_name, "-f", path, "up", "-d", timeout=300)
     except Exception as e:
         return f"Failed to deploy stack {project_name}: {e}"
     finally:
@@ -35,12 +35,22 @@ def stop_stack(project_name: str) -> str:
         return f"Failed to stop stack: {e}"
 
 @mcp.tool()
-def remove_stack(project_name: str) -> str:
+def remove_stack(project_name: str, confirm: bool = False) -> str:
     """
-    Stops and permanently removes a compose stack: containers, networks, and volumes (data is deleted).
+    Stops and permanently removes a compose stack: containers, networks, and
+    volumes (data is deleted). The first call (confirm=False, the default)
+    does NOT remove anything — it only previews what would happen. Only pass
+    confirm=True after the user has explicitly agreed to the removal.
     Args:
         project_name: unique name for this stack, used to group/manage its containers
+        confirm: must be True to actually perform the removal (default False)
     """
+    if not confirm:
+        return (
+            f"This will stop and permanently remove stack '{project_name}', "
+            f"including its volumes (all data lost). Re-call this tool with "
+            f"confirm=True to proceed."
+        )
     try:
         return run_compose("-p", project_name, "down", "-v")
     except Exception as e:

@@ -82,12 +82,12 @@ Replace `/absolute/path/to/mcpdockery` with the actual path where you cloned the
 | `stop_container` | Stops a running container |
 | `container_start` | Starts a stopped container |
 | `container_restart` | Restarts a container |
-| `delete_container` | Force-removes a container (stops it first if needed) |
+| `delete_container` | Force-removes a container (stops it first if needed). Destructive — requires `confirm=True`; the first call only previews what would be deleted |
 | `list_containers` | Lists all containers and their status |
-| `container_logs` | Fetches the last N log lines from a container |
+| `container_logs` | Fetches the last N log lines from a container. Secret-shaped values (passwords, tokens, API keys) are redacted |
 | `container_stats` | Reports live CPU % and memory usage |
-| `container_inspect` | Shows env vars, mounts, network IPs, and health status |
-| `container_exec` | Executes a shell command inside a running container |
+| `container_inspect` | Shows env vars, mounts, network IPs, and health status. Secret-shaped env values are redacted |
+| `container_exec` | Executes a shell command inside a running container. Secret-shaped values in the output are redacted |
 
 ### Images (`images.py`)
 
@@ -97,7 +97,7 @@ Replace `/absolute/path/to/mcpdockery` with the actual path where you cloned the
 | `pull_image` | Pulls an image from a registry without running it; defaults to the `alpine` tag unless a different tag is requested |
 | `build_image` | Builds an image from a Dockerfile already on disk |
 | `push_image` | Tags and pushes a local image to a registry (requires prior `docker login`) |
-| `delete_image` | Force-removes a local image |
+| `delete_image` | Force-removes a local image. Destructive — requires `confirm=True`; the first call only previews what would be deleted |
 
 ### Volumes (`volumes.py`)
 
@@ -105,7 +105,7 @@ Replace `/absolute/path/to/mcpdockery` with the actual path where you cloned the
 |---|---|
 | `list_volumes` | Lists volumes with driver and mountpoint |
 | `create_volume` | Creates a new volume |
-| `remove_volume` | Deletes a volume (fails if still in use) |
+| `remove_volume` | Deletes a volume (fails if still in use). Destructive — requires `confirm=True`; the first call only previews what would be deleted |
 
 ### Networks (`networks.py`)
 
@@ -125,12 +125,14 @@ Replace `/absolute/path/to/mcpdockery` with the actual path where you cloned the
 | Tool | Description |
 |---|---|
 | `docker_doctor` | Scans all containers and reports only the ones needing attention: OOM kills, restart loops, unhealthy checks, crashes, high CPU/memory |
+| `check_exposed_ports` | Flags running containers with sensitive ports (databases, admin panels, Docker daemon API) or any port bound to all network interfaces |
 
 ### Security (`security.py`)
 
 | Tool | Description |
 |---|---|
 | `scan_image` | Scans an image for known vulnerabilities using Trivy; defaults to CRITICAL/HIGH severity only |
+| `generate_sbom` | Generates a Software Bill of Materials (SBOM) for an image using Trivy, in CycloneDX or SPDX-JSON format |
 | `scan_dockerfile` | Scans a Dockerfile for misconfigurations (root user, `latest` tag, hardcoded secrets, missing HEALTHCHECK, etc.) before it's even built |
 | `lint_dockerfile` | Lints a Dockerfile with Hadolint for best-practice/style issues (unpinned versions, `ADD` vs `COPY`, missing `--no-install-recommends`, etc.) |
 | `audit_dockerfile` | Combined report: `scan_dockerfile` + `lint_dockerfile` + raw file content, so the model can also draft a corrected Dockerfile — use for a general "check my Dockerfile" request |
@@ -141,7 +143,7 @@ Replace `/absolute/path/to/mcpdockery` with the actual path where you cloned the
 |---|---|
 | `deploy_stack` | Deploys a stack from an inline `docker-compose.yml` (`compose up -d`) |
 | `stop_stack` | Stops a stack's containers without removing them |
-| `remove_stack` | Stops and removes a stack, including its volumes (`compose down -v`) |
+| `remove_stack` | Stops and removes a stack, including its volumes (`compose down -v`). Destructive — requires `confirm=True`; the first call only previews what would be removed |
 | `list_stacks` | Lists all compose projects, including stopped ones |
 | `stack_status` | Shows the status of a stack's containers (`compose ps`) |
 | `stack_logs` | Collects logs from every container in a stack |
@@ -157,10 +159,12 @@ Once connected, you can drive the server with natural-language requests. A few e
 | "Show me the logs for my-app from the last hour" | `container_logs` |
 | "What's using all the CPU right now?" | `list_containers`, `container_stats` |
 | "Is anything broken right now?" | `docker_doctor` |
+| "Is anything exposed to the network that shouldn't be?" | `check_exposed_ports` |
 | "Deploy this docker-compose file as 'staging'" | `deploy_stack` |
 | "Push my-app:latest to my ECR repo" | `push_image` |
 | "Clean up the my-app container and its image" | `delete_container`, `delete_image` |
 | "Scan my-app:latest for vulnerabilities" | `scan_image` |
+| "Generate an SBOM for my-app:latest" | `generate_sbom` |
 | "Check my Dockerfile for security issues before I build it" | `scan_dockerfile` |
 | "Lint my Dockerfile for best practices" | `lint_dockerfile` |
 | "Check/review my Dockerfile" | `audit_dockerfile` |
@@ -191,10 +195,12 @@ src/
 
 This server gives the model real, unsandboxed control over your Docker daemon:
 
-- `delete_container` and `delete_image` force-remove resources without confirmation.
+- `delete_container`, `delete_image`, `remove_volume`, and `remove_stack` are destructive and require an explicit `confirm=True` argument. The first call (confirm defaults to `False`) performs no action and only returns a preview of what would be deleted — the model is instructed to only pass `confirm=True` after you've explicitly agreed in the conversation. This is a safety net against a misread request, not a hard permission system: any client with tool access can still pass `confirm=True` directly.
 - `remove_stack` deletes volumes (`-v`), which is destructive and irreversible for stateful data.
 - `container_exec` runs arbitrary shell commands inside a container.
+- `container_logs`, `container_exec`, and `container_inspect` redact values that look like secrets (keys matching PASSWORD/TOKEN/API_KEY/etc., in `KEY=value`, `KEY: value`, or `"key": "value"` form) before returning them. This is a best-effort heuristic, not a guarantee — anything that doesn't match the pattern (or that a container prints in an unusual format) is returned as-is, and remember that tool output is sent to the model provider as part of the conversation regardless of how "local" the Docker daemon is.
 - `push_image` and `pull_image` use your existing local Docker credentials — the model can push to or pull from any registry you're currently authenticated with. Note that AWS ECR tokens expire after 12 hours; if a push/pull suddenly fails with an auth error, re-run your `docker login` / `aws ecr get-login-password` flow rather than assuming the tool is broken.
+- The Docker socket grants root-equivalent access to the host. Giving a model tool access to this server is equivalent to giving it that level of access to your machine, whether or not the daemon is reachable over the network.
 
 Only connect this server to clients/agents you trust, and be deliberate about which containers and stacks you let it touch.
 

@@ -15,6 +15,14 @@ mcp = FastMCP(
         "(security misconfigurations + best-practice findings + raw file "
         "content, so you can also draft a corrected version). Only use the "
         "narrower `scan_dockerfile` (security only) or `lint_dockerfile` "
-        "(style only) when the user explicitly asks for one specifically."
+        "(style only) when the user explicitly asks for one specifically.\n\n"
+        "Destructive tools (delete_container, delete_image, remove_volume, "
+        "remove_stack) take a `confirm` argument that defaults to False. "
+        "Calling one with confirm=False performs no action and only returns "
+        "a preview of what would be deleted. Only call it again with "
+        "confirm=True after the user has explicitly agreed to that specific "
+        "deletion in this conversation — never set confirm=True on the "
+        "first call, and never infer agreement from an unrelated or "
+        "earlier message."
     ),
 )
