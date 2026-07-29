@@ -62,14 +62,26 @@ def pull_image(image: str, tag: str = "alpine", platform: str | None = None) -> 
         return f"Failed to pull {repository}:{image_tag}: {e}"
 
 @mcp.tool()
-def delete_image(image_name:str) -> str:
+def delete_image(image_name: str, confirm: bool = False) -> str:
     """
-    Delete a Docker image by tag or ID. Removed even if still referenced by a stopped container (force).
+    Delete a Docker image by tag or ID. Removed even if still referenced by a
+    stopped container (force). Destructive and irreversible. The first call
+    (confirm=False, the default) does NOT delete anything — it only previews
+    what would happen. Only pass confirm=True after the user has explicitly
+    agreed to the deletion.
     Args:
         image_name: image name to be deleted
+        confirm: must be True to actually perform the deletion (default False)
     """
     client = get_client()
     try:
+        if not confirm:
+            img = client.images.get(image_name)
+            size_mb = img.attrs["Size"] / (1024 * 1024)
+            return (
+                f"This will permanently delete image '{image_name}' "
+                f"({size_mb:.1f}MB). Re-call this tool with confirm=True to proceed."
+            )
         client.images.remove(image_name, force=True)
         return f"Removed image {image_name}"
     except Exception as e:

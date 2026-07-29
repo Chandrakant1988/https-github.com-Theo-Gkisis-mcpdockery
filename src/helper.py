@@ -38,6 +38,33 @@ def _redact_env(env_vars: list[str]) -> list[str]:
     return redacted
 
 
+_SECRET_LINE_PATTERN = re.compile(
+    r"(?P<key>[A-Za-z0-9_.-]*(?:" + _SECRET_ENV_KEY.pattern + r")[A-Za-z0-9_.-]*)"
+    r"(?P<keyquote>[\"']?)"
+    r"(?P<sep>\s*[:=]\s*)"
+    r"(?P<quote>[\"']?)"
+    r"(?P<value>[^\s\"',;]+)"
+    r"(?P=quote)",
+    re.IGNORECASE,
+)
+
+
+def _redact_secrets_in_text(text: str) -> str:
+    """Masks values that look like secrets (PASSWORD=, "token": "...", etc.)
+    inside free-form text such as container logs or exec output, so a leaked
+    credential printed by an app doesn't get echoed verbatim into the
+    model's context. Matches per line to avoid quote-pairing across lines."""
+    def _redact_line(line: str) -> str:
+        return _SECRET_LINE_PATTERN.sub(
+            lambda m: (
+                f"{m.group('key')}{m.group('keyquote')}{m.group('sep')}"
+                f"{m.group('quote')}***REDACTED***{m.group('quote')}"
+            ),
+            line,
+        )
+    return "\n".join(_redact_line(line) for line in text.splitlines())
+
+
 def _container_usage(stats: dict) -> tuple[float, float, float]:
     """Returns (cpu_percent, mem_usage_mb, mem_limit_mb) from a Docker stats() dict."""
     cpu_delta = stats["cpu_stats"]["cpu_usage"]["total_usage"] - stats["precpu_stats"]["cpu_usage"]["total_usage"]

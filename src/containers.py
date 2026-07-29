@@ -1,6 +1,6 @@
 from server import mcp
 from docker_client import get_client
-from helper import _container_usage, _redact_env
+from helper import _container_usage, _redact_env, _redact_secrets_in_text
 
 
 @mcp.tool()
@@ -66,15 +66,25 @@ def list_containers() -> str:
 
 
 @mcp.tool()
-def delete_container(container_name: str) -> str:
+def delete_container(container_name: str, confirm: bool = False) -> str:
     """
     Delete a container by its name. Stops it first if it's still running.
+    Destructive and irreversible. The first call (confirm=False, the default)
+    does NOT delete anything — it only previews what would happen. Only pass
+    confirm=True after the user has explicitly agreed to the deletion.
     Args:
         container_name: Container name that should be deleted
+        confirm: must be True to actually perform the deletion (default False)
     """
     try:
         client = get_client()
         container = client.containers.get(container_name)
+        if not confirm:
+            return (
+                f"This will permanently delete container '{container_name}' "
+                f"(status: {container.status}). Re-call this tool with "
+                f"confirm=True to proceed."
+            )
         container.remove(force=True)
         return f"Deleted container {container_name}"
     except Exception as e:
@@ -84,7 +94,9 @@ def delete_container(container_name: str) -> str:
 @mcp.tool()
 def container_logs(container_name: str, tail: int = 200) -> str:
     """
-    Collect and display the logs for a container
+    Collect and display the logs for a container. Values that look like
+    secrets (PASSWORD=, "token": "...", etc.) are redacted before being
+    returned.
     Args:
         container_name: Container name to collect logs
         tail: Number of log lines to return (default 200)
@@ -93,7 +105,7 @@ def container_logs(container_name: str, tail: int = 200) -> str:
         client = get_client()
         container = client.containers.get(container_name)
         logs = container.logs(tail=tail)
-        return logs.decode("utf-8", errors="replace")
+        return _redact_secrets_in_text(logs.decode("utf-8", errors="replace"))
     except Exception as e:
         return f"Failed to retrieve logs from container {container_name}: {e}"
 
@@ -187,7 +199,9 @@ def container_inspect(container_name: str) -> str:
 @mcp.tool()
 def container_exec(container_name: str, command: str) -> str:
     """
-    Executes a shell command inside a running container and returns its output.
+    Executes a shell command inside a running container and returns its
+    output. Values that look like secrets (PASSWORD=, "token": "...", etc.)
+    are redacted before being returned.
     Args:
         container_name: Docker Container name
         command: shell command to run inside the container, e.g. "ls -la /app"
@@ -196,7 +210,7 @@ def container_exec(container_name: str, command: str) -> str:
         client = get_client()
         container = client.containers.get(container_name)
         exit_code, output = container.exec_run(["sh", "-c", command])
-        result = output.decode("utf-8", errors="replace")
+        result = _redact_secrets_in_text(output.decode("utf-8", errors="replace"))
         if exit_code != 0:
             return f"Command exited with code {exit_code}:\n{result}"
         return result or "(no output)"

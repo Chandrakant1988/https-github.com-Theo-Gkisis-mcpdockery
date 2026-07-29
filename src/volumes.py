@@ -20,16 +20,25 @@ def list_volumes() -> str:
     
 
 @mcp.tool()
-def remove_volume(volume_name: str) -> str:
+def remove_volume(volume_name: str, confirm: bool = False) -> str:
     """
     Deletes a Docker volume by name. Data stored in it is permanently lost.
-    Fails if the volume is currently in use by a container.
+    Fails if the volume is currently in use by a container. The first call
+    (confirm=False, the default) does NOT delete anything — it only previews
+    what would happen. Only pass confirm=True after the user has explicitly
+    agreed to the deletion.
     Args:
         volume_name: name of the volume to remove
+        confirm: must be True to actually perform the deletion (default False)
     """
     try:
         client = get_client()
         volume = client.volumes.get(volume_name)
+        if not confirm:
+            return (
+                f"This will permanently delete volume '{volume_name}' and all "
+                f"data stored in it. Re-call this tool with confirm=True to proceed."
+            )
         volume.remove()
         return f"Removed volume {volume_name}"
     except Exception as e:
