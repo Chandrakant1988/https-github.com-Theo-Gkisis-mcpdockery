@@ -9,7 +9,7 @@ def run_container(image: str, container_name: str, container_port: str, host_por
     Runs a Docker container locally for testing
     Args:
         image: Docker image to run, e.g. "nginx:latest"
-               If no tag is specified, then usel alpine for default.It is smaller and faster to pull
+               If no tag is specified, use alpine as the default. It is smaller and faster to pull
         container_name: container name
         container_port: port the app listens on INSIDE the container, e.g. "80" for nginx
         host_port: port on your machine to access it, e.g. "8080" → http://localhost:8080
@@ -62,7 +62,7 @@ def list_containers() -> str:
             lines.append(f"{c.short_id} {c.name} {c.image.tags} {c.status}")
         return "\n".join(lines)
     except Exception as e:
-        return f"There was an error while tring to list the containers {e}"
+        return f"There was an error while trying to list the containers {e}"
 
 
 @mcp.tool()
